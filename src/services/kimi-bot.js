@@ -263,9 +263,9 @@ async function generateKimiResponse(persona, message, history, mode, gameContext
       const res = await kimiClient.chat.completions.create({
         model: KIMI_MODEL,
         max_tokens: 2048,
-        temperature: 1,
+        temperature: 0.6,   // non-thinking mode only accepts 0.6 (same as debate.js)
         messages: [{ role: 'system', content: system }, ...msgs],
-        extra_body: { thinking: { type: 'disabled' } },
+        thinking: { type: 'disabled' },   // Node SDK: must be top-level (extra_body is Python-only and was ignored)
       });
 
       let text = res.choices?.[0]?.message?.content?.trim();
