@@ -1,6 +1,7 @@
 const prisma = require('../db');
 const { notify } = require('../services/push');
 const { getLimits } = require('../services/plan-limits');
+const { usersWithFreeSlot } = require('../services/slot-availability');
 
 async function messageRoutes(app) {
   app.get('/connection/:connectionId', { preHandler: [app.authenticate] }, async (request, reply) => {
@@ -147,6 +148,12 @@ async function messageRoutes(app) {
           };
         }
       }
+    }
+
+    // The other person must have room too, or they could never reply.
+    var targetFree = await usersWithFreeSlot([matchId]);
+    if (!targetFree.has(matchId)) {
+      return { error: "This person isn't taking new connections right now. Try another match.", code: 'MATCH_UNAVAILABLE' };
     }
 
     // Create new connection

@@ -1,5 +1,6 @@
 const prisma = require('../db');
 const { getLimits } = require('../services/plan-limits');
+const { usersWithFreeSlot } = require('../services/slot-availability');
 
 async function questionRoutes(app) {
   // Answers can be redone, but not used as a slot machine: a redo rebuilds the
@@ -144,6 +145,10 @@ async function questionRoutes(app) {
     if (!pool) pool = await runMatching(request.user.id);
 
     var available = pool.filter(function (m) { return connectedIds.indexOf(m.userId) === -1; });
+    // Only offer people who can actually take a new connection right now
+    // (free slot, trial not ended); otherwise they could never reply.
+    var freeIds = await usersWithFreeSlot(available.map(function (m) { return m.userId; }));
+    available = available.filter(function (m) { return freeIds.has(m.userId); });
     return {
       matches: available.slice(0, remaining),
       cached: wasCached,
