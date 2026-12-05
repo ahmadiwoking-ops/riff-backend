@@ -34,7 +34,7 @@ async function connectionRoutes(app) {
       } catch (e) { bd = null; }
       return Object.assign({}, c, { other: other, score: Math.round(c.compatScore || 0), breakdown: bd });
     });
-    var ended = all.filter(function(c) { return !c.isActive && c.stage === 'ended'; }).map(function(c) {
+    var ended = all.filter(function(c) { return !c.isActive && c.stage === 'ended' && c.endReason !== 'faded_before_start'; }).map(function(c) {
       var iAmA = c.userAId === userId;
       return {
         id: c.id,
@@ -214,6 +214,22 @@ async function connectionRoutes(app) {
   });
 
   // ═══ NEW FLOW: fade the connection (self goodbye or bot-assisted) ═══
+  // Fade a match before anyone has messaged. The chat opens with create:false,
+  // so no connection row exists yet. Record an already-ended connection so the
+  // two are not offered to each other again: no slot used, nothing sent, and it
+  // is hidden from both people's ended lists and cannot be reconnected.
+  app.post('/fade-match', { preHandler: [app.authenticate] }, async (request, reply) => {
+    var matchId = request.body && request.body.matchId;
+    if (!matchId || matchId === request.user.id) return reply.code(400).send({ error: 'matchId required' });
+    var ids = [request.user.id, matchId].sort();
+    var existing = await prisma.connection.findFirst({ where: { OR: [{ userAId: ids[0], userBId: ids[1] }, { userAId: ids[1], userBId: ids[0] }] } });
+    if (existing) return reply.code(409).send({ error: 'This match already has a conversation. Open it to fade.', connectionId: existing.id });
+    var other = await prisma.user.findUnique({ where: { id: matchId }, select: { id: true } });
+    if (!other) return reply.code(404).send({ error: 'Not found' });
+    await prisma.connection.create({ data: { userAId: ids[0], userBId: ids[1], compatScore: 0, stage: 'ended', isActive: false, endedAt: new Date(), endReason: 'faded_before_start', fadeMode: 'self', fadeInitiatedBy: request.user.id, stageBeforeEnd: 'open' } });
+    return { status: 'ended', message: 'This match has been closed.' };
+  });
+
   app.post('/:id/fade', { preHandler: [app.authenticate] }, async (request, reply) => {
     var mode = request.body.mode; // 'self' or 'bot'
     var goodbyeText = request.body.goodbye;
@@ -266,6 +282,7 @@ async function connectionRoutes(app) {
     var conn = await prisma.connection.findUnique({ where: { id: request.params.id } });
     if (!conn) return reply.code(404).send({ error: 'Not found' });
     if (conn.stage !== 'ended') return { status: 'active', message: 'This connection is still active.' };
+    if (conn.endReason === 'faded_before_start') return reply.code(400).send({ error: 'This match was closed before it started.' });
     var field = request.user.id === conn.userAId ? 'userAReconnect' : 'userBReconnect';
     var updated = await prisma.connection.update({ where: { id: conn.id }, data: { [field]: true } });
     var both = updated.userAReconnect && updated.userBReconnect;
