@@ -130,6 +130,12 @@ async function questionRoutes(app) {
     var usedSlots = activeCount;
     var remaining = planLimit === -1 ? 999 : Math.max(0, planLimit - usedSlots);
 
+    // No free slot: don't rescan every user just to return an empty list.
+    // Serve the saved results (any age) so the counts stay meaningful.
+    if (remaining === 0) {
+      var savedPool = (user.matchVector.cachedMatches || []).filter(function (m) { return connectedIds.indexOf(m.userId) === -1; });
+      return { matches: [], cached: true, plan: plan, planLimit: planLimit, activeConnections: activeCount, slotsRemaining: 0, totalAvailable: savedPool.length };
+    }
     var pool = null, wasCached = false;
     if (user.matchVector.cachedMatches && user.matchVector.cachedAt) {
       var cacheAge = Date.now() - new Date(user.matchVector.cachedAt).getTime();
@@ -165,7 +171,17 @@ async function questionRoutes(app) {
   });
 }
 
-async function runMatching(userId) {
+// One matching run per user at a time: the home screen calls /matches twice
+// together, which used to run the full scan twice in parallel.
+var matchingInFlight = new Map();
+function runMatching(userId) {
+  if (matchingInFlight.has(userId)) return matchingInFlight.get(userId);
+  var p = runMatchingNow(userId).finally(function () { matchingInFlight.delete(userId); });
+  matchingInFlight.set(userId, p);
+  return p;
+}
+
+async function runMatchingNow(userId) {
   var st = Date.now();
   var me = await prisma.user.findUnique({ where: { id: userId }, select: { matchVector: true, connectionType: true } });
   if (!me || !me.matchVector || !me.matchVector.answers) return [];
