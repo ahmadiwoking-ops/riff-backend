@@ -218,6 +218,16 @@ async function connectionRoutes(app) {
   // so no connection row exists yet. Record an already-ended connection so the
   // two are not offered to each other again: no slot used, nothing sent, and it
   // is hidden from both people's ended lists and cannot be reconnected.
+  // Mark a deep connection as read (clears its "New for you" count).
+  // Stored in ConnectionRead so Connection.updatedAt is not touched.
+  app.post('/:id/read', { preHandler: [app.authenticate] }, async (request, reply) => {
+    var me = request.user.id;
+    var conn = await prisma.connection.findUnique({ where: { id: request.params.id }, select: { id: true, userAId: true, userBId: true } });
+    if (!conn || (conn.userAId !== me && conn.userBId !== me)) return reply.code(404).send({ error: 'Not found' });
+    await prisma.connectionRead.upsert({ where: { connectionId_userId: { connectionId: conn.id, userId: me } }, update: { readAt: new Date() }, create: { connectionId: conn.id, userId: me } });
+    return { status: 'read' };
+  });
+
   app.post('/fade-match', { preHandler: [app.authenticate] }, async (request, reply) => {
     var matchId = request.body && request.body.matchId;
     if (!matchId || matchId === request.user.id) return reply.code(400).send({ error: 'matchId required' });

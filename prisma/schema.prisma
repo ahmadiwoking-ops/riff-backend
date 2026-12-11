@@ -194,6 +194,7 @@ model CircleMember {
   voiceCount    Int     @default(0)
   selfiePhoto   String?
   revealDecision String?
+  lastReadAt     DateTime?   // last time this member opened the circle chat
   circle    Circle   @relation(fields: [circleId], references: [id], onDelete: Cascade)
   user      User     @relation(fields: [userId], references: [id])
   @@unique([circleId, userId])
@@ -263,6 +264,7 @@ model Message {
   sender       User        @relation("sender", fields: [senderId], references: [id])
   receiver     User?       @relation("receiver", fields: [receiverId], references: [id])
   @@index([connectionId, createdAt])
+  @@index([circleId, createdAt])
   @@index([senderId])
 }
 
@@ -589,4 +591,15 @@ model AdminAuditLog {
   detail            String?
   createdAt         DateTime @default(now())
   @@index([createdAt])
+}
+
+// When each person last opened a deep connection (for unread counts).
+// Separate table so Connection.updatedAt is never touched by reading.
+model ConnectionRead {
+  id           String   @id @default(cuid())
+  connectionId String
+  userId       String
+  readAt       DateTime @default(now())
+  @@unique([connectionId, userId])
+  @@index([userId])
 }

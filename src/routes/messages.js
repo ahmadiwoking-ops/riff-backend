@@ -31,6 +31,8 @@ async function messageRoutes(app) {
     var me = await prisma.circleMember.findFirst({ where: { circleId: circleId, userId: request.user.id } });
     if (!me) return reply.code(403).send({ error: 'You are not a member of this circle.' });
 
+    // Opening the circle chat marks it read for this member (home screen unread counts).
+    if (me) prisma.circleMember.update({ where: { id: me.id }, data: { lastReadAt: new Date() } }).catch(function () {});
     var msgs = await prisma.message.findMany({ where: { circleId: circleId }, include: { sender: { select: { alias: true } } }, orderBy: { createdAt: 'asc' }, take: 100 });
 
     // Photos are earned like faces: you see them once you have revealed. The
