@@ -603,3 +603,16 @@ model ConnectionRead {
   @@unique([connectionId, userId])
   @@index([userId])
 }
+
+// Partner programme applications from the website /partners page.
+model PartnerApplication {
+  id        String   @id @default(cuid())
+  name      String
+  email     String
+  platform  String
+  audience  String
+  message   String
+  status    String   @default("new")   // new | approved | declined
+  createdAt DateTime @default(now())
+  @@index([status, createdAt])
+}
