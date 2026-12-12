@@ -1,15 +1,17 @@
-// Deep Connection games: live chess and Brain Duel (IQ-style, just for fun).
+// Deep Connection games: live chess, Brain Duel (IQ-style, just for fun) and quick Ludo.
 // Prefix: /api/deep-games. Rules live in services/deep-games-logic.js.
 //
 // Chess is live: both players poll GET /:id?v=<version> about once a second while
 // the board is open; each player has a 10-minute clock, so an abandoned game ends
 // on time. Invites expire after 3 minutes.
 // Brain Duel: same 15 puzzles for both, played whenever; results unlock when both finish.
+// Ludo: 2 tokens each, turn-based; the server rolls the dice. Idle for 7 days = ends.
 const prisma = require('../db');
 const { notify } = require('../services/push');
 const G = require('../services/deep-games-logic');
+const L = require('../services/ludo-logic');
 
-const KINDS = ['chess', 'brain'];
+const KINDS = ['chess', 'brain', 'ludo'];
 const RESULT_TEXT = {
   checkmate: 'by checkmate', timeout: 'on time', resign: 'by resignation',
   stalemate: 'Draw by stalemate', repetition: 'Draw by repetition', insufficient: 'Draw, not enough pieces to mate', fifty_moves: 'Draw by the 50-move rule',
@@ -47,6 +49,10 @@ async function refresh(g, info) {
     const n = await save(g, { status: 'expired' });
     return n || prisma.deepGame.findUnique({ where: { id: g.id } });
   }
+  if (g.kind === 'ludo' && g.status === 'active' && now - new Date(g.updatedAt || g.createdAt).getTime() > L.IDLE_MS) {
+    const n = await save(g, { status: 'expired' });
+    return n || prisma.deepGame.findUnique({ where: { id: g.id } });
+  }
   const t = G.timeoutUpdate(g, now);
   if (t) {
     const n = await save(g, t);
@@ -77,6 +83,18 @@ function view(g, me, info) {
       serverNow: Date.now(),
     });
   }
+  if (g.kind === 'ludo') {
+    const ls = g.state;
+    const mySeat = ls.order.indexOf(me);
+    const myTurn = g.status === 'active' && ls.turn === me;
+    return Object.assign(base, {
+      mySeat: mySeat, tokens: { mine: ls.tokens[me], theirs: ls.tokens[info.otherId] },
+      myTurn: myTurn, die: ls.die, rolled: ls.rolled,
+      movable: myTurn && ls.rolled ? L.movable(ls, me, ls.die) : [],
+      events: ls.events || [], home: { mine: L.homeCount(ls, me), theirs: L.homeCount(ls, info.otherId) },
+      tokensEach: L.TOKENS,
+    });
+  }
   const st = g.state || { qs: [], answers: {} };
   const mineA = st.answers[me] || { picks: [] };
   const otherA = st.answers[info.otherId] || { picks: [] };
@@ -90,6 +108,20 @@ function view(g, me, info) {
     out.disclaimer = 'Just for fun. The IQ-style estimate is not a real IQ test.';
   }
   return out;
+}
+
+function ludoNames(info, me) { const n = {}; n[me] = info.myAlias; n[info.otherId] = info.otherAlias; return n; }
+// "Your turn" push for Ludo, at most once every 2 minutes per player per game.
+async function ludoTurnPush(g, info) {
+  const st = g.state;
+  if (!st || g.status !== 'active') return;
+  const to = st.turn;
+  const last = (st.notifiedAt && st.notifiedAt[to]) || 0;
+  if (Date.now() - last < 2 * 60 * 1000) return;
+  const fromName = to === info.otherId ? info.myAlias : info.otherAlias;
+  notify(to, 'game_invite', 'Your turn in Ludo', fromName + ' has played. Your move.', { connectionId: info.conn.id, screen: 'deep', gameId: g.id }).catch(function () {});
+  const st2 = JSON.parse(JSON.stringify(st)); st2.notifiedAt = st2.notifiedAt || {}; st2.notifiedAt[to] = Date.now();
+  await save(g, { state: st2 });
 }
 
 async function deepGameRoutes(app) {
@@ -110,12 +142,16 @@ async function deepGameRoutes(app) {
 
     const data = { connectionId: info.conn.id, kind: b.kind, createdBy: me };
     if (b.kind === 'brain') { data.status = 'active'; data.state = G.pickBrain(Math.random); }
+    else if (b.kind === 'ludo') { data.status = 'active'; data.state = L.startLudo([me, info.otherId]); }
     else data.status = 'invited';
     const g = await prisma.deepGame.create({ data: data });
 
     if (b.kind === 'chess') {
       await chatCard(info.conn.id, me, g.id, 'chess', 'invite', '\u265F\uFE0F ' + info.myAlias + ' challenged you to live chess (10 minutes each). Join within 3 minutes.');
       notify(info.otherId, 'game_invite', info.myAlias + ' challenged you to chess', 'Open your chat to join. The invite lasts 3 minutes.', { connectionId: info.conn.id, screen: 'deep', gameId: g.id }).catch(function () {});
+    } else if (b.kind === 'ludo') {
+      await chatCard(info.conn.id, me, g.id, 'ludo', 'invite', '\uD83C\uDFB2 ' + info.myAlias + ' started a quick game of Ludo (2 tokens each). Take your turns whenever you like.');
+      notify(info.otherId, 'game_invite', info.myAlias + ' started a game of Ludo', 'Take your turn whenever you like.', { connectionId: info.conn.id, screen: 'deep', gameId: g.id }).catch(function () {});
     } else {
       await chatCard(info.conn.id, me, g.id, 'brain', 'invite', '\uD83E\uDDE0 ' + info.myAlias + ' started a Brain Duel: 15 puzzles each. Results unlock when you both finish.');
       notify(info.otherId, 'game_invite', info.myAlias + ' started a Brain Duel', 'Play your 15 puzzles to see who wins.', { connectionId: info.conn.id, screen: 'deep', gameId: g.id }).catch(function () {});
@@ -201,6 +237,47 @@ async function deepGameRoutes(app) {
     const n = await save(g, { status: 'finished', result: 'resign', winnerId: me === g.whiteId ? g.blackId : g.whiteId, whiteMs: cl.w, blackMs: cl.b, turnStartedAt: null });
     if (n) await announceChess(n, info);
     return { game: view(n || g, me, info) };
+  });
+
+  // Ludo: roll the dice (server-side, so nobody can fake a roll).
+  app.post('/:id/roll', { preHandler: [app.authenticate] }, async (request, reply) => {
+    const me = request.user.id;
+    const g0 = await prisma.deepGame.findUnique({ where: { id: request.params.id } });
+    if (!g0 || g0.kind !== 'ludo') return reply.code(404).send({ error: 'Game not found.' });
+    const info = await loadConnection(g0.connectionId, me);
+    if (!info) return reply.code(404).send({ error: 'Game not found.' });
+    const g = await refresh(g0, info);
+    if (g.status !== 'active') return { game: view(g, me, info) };
+    const st = JSON.parse(JSON.stringify(g.state));
+    const r = L.roll(st, me, Math.random, ludoNames(info, me));
+    if (r.error) return reply.code(400).send({ error: r.error, game: view(g, me, info) });
+    const n = await save(g, { state: st });
+    if (!n) { const cur = await prisma.deepGame.findUnique({ where: { id: g.id } }); return reply.code(409).send({ error: 'Please try again.', game: view(cur, me, info) }); }
+    if (r.passed) await ludoTurnPush(n, info);
+    return { game: view(n, me, info), passed: !!r.passed };
+  });
+
+  // Ludo: move one token after rolling. Body: { token: 0 | 1 }
+  app.post('/:id/ludo-move', { preHandler: [app.authenticate] }, async (request, reply) => {
+    const me = request.user.id;
+    const g0 = await prisma.deepGame.findUnique({ where: { id: request.params.id } });
+    if (!g0 || g0.kind !== 'ludo') return reply.code(404).send({ error: 'Game not found.' });
+    const info = await loadConnection(g0.connectionId, me);
+    if (!info) return reply.code(404).send({ error: 'Game not found.' });
+    if (g0.status !== 'active') return { game: view(g0, me, info) };
+    const st = JSON.parse(JSON.stringify(g0.state));
+    const r = L.move(st, me, (request.body || {}).token, ludoNames(info, me));
+    if (r.error) return reply.code(400).send({ error: r.error, game: view(g0, me, info) });
+    const n = await save(g0, r.winnerId ? { state: st, status: 'finished', winnerId: r.winnerId, result: 'home' } : { state: st });
+    if (!n) { const cur = await prisma.deepGame.findUnique({ where: { id: g0.id } }); return reply.code(409).send({ error: 'Please try again.', game: view(cur, me, info) }); }
+    if (r.winnerId) {
+      const text = '\uD83C\uDFB2 ' + info.myAlias + ' won Ludo (' + L.homeCount(st, me) + '\u2013' + L.homeCount(st, info.otherId) + ' tokens home)';
+      await chatCard(info.conn.id, me, g0.id, 'ludo', 'result', text);
+      notify(info.otherId, 'game_invite', info.myAlias + ' won Ludo', 'Fancy a rematch?', { connectionId: info.conn.id, screen: 'deep', gameId: g0.id }).catch(function () {});
+    } else if (!r.extra) {
+      await ludoTurnPush(n, info);
+    }
+    return { game: view(n, me, info) };
   });
 
   // Brain Duel: answer one question (in order). Body: { index, pick, ms } (pick -1 = ran out of time).
