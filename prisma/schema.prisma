@@ -616,3 +616,26 @@ model PartnerApplication {
   createdAt DateTime @default(now())
   @@index([status, createdAt])
 }
+
+// Deep Connection games: live chess and Brain Duel.
+model DeepGame {
+  id            String    @id @default(cuid())
+  connectionId  String
+  kind          String              // chess | brain
+  status        String    @default("invited")   // invited | active | finished | declined | expired
+  createdBy     String
+  whiteId       String?
+  blackId       String?
+  fen           String?
+  moves         Json?
+  whiteMs       Int?
+  blackMs       Int?
+  turnStartedAt DateTime?
+  state         Json?               // Brain Duel questions and answers
+  result        String?
+  winnerId      String?
+  version       Int       @default(0)
+  createdAt     DateTime  @default(now())
+  updatedAt     DateTime  @updatedAt
+  @@index([connectionId, createdAt])
+}

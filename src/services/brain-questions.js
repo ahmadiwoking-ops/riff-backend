@@ -1,0 +1,65 @@
+// Brain Duel question bank. Original questions written for Riff.
+// cat: numbers | logic | words | maths. level: 1 easy, 2 medium, 3 hard.
+// answer = index into options (as written here; the app sees them shuffled).
+module.exports = [
+  // Number sequences
+  { id: 'n1', cat: 'numbers', level: 1, text: 'What comes next? 2, 4, 8, 16, ?', options: ['24', '30', '32', '36'], answer: 2 },
+  { id: 'n2', cat: 'numbers', level: 1, text: 'What comes next? 3, 6, 9, 12, ?', options: ['14', '15', '16', '18'], answer: 1 },
+  { id: 'n3', cat: 'numbers', level: 1, text: 'What comes next? 1, 4, 9, 16, 25, ?', options: ['30', '34', '36', '49'], answer: 2 },
+  { id: 'n4', cat: 'numbers', level: 1, text: 'What comes next? 1, 1, 2, 3, 5, 8, ?', options: ['11', '12', '13', '16'], answer: 2 },
+  { id: 'n5', cat: 'numbers', level: 2, text: 'What comes next? 2, 3, 5, 7, 11, ?', options: ['12', '13', '14', '15'], answer: 1 },
+  { id: 'n6', cat: 'numbers', level: 2, text: 'What comes next? 5, 10, 20, 35, 55, ?', options: ['75', '80', '85', '90'], answer: 1 },
+  { id: 'n7', cat: 'numbers', level: 2, text: 'What comes next? 100, 50, 25, 12.5, ?', options: ['6', '6.25', '6.5', '7.5'], answer: 1 },
+  { id: 'n8', cat: 'numbers', level: 2, text: 'What comes next? 1, 2, 6, 24, 120, ?', options: ['240', '600', '720', '840'], answer: 2 },
+  { id: 'n9', cat: 'numbers', level: 2, text: 'What comes next? 2, 6, 12, 20, 30, ?', options: ['36', '40', '42', '44'], answer: 2 },
+  { id: 'n10', cat: 'numbers', level: 2, text: 'What comes next? 1, 3, 7, 15, 31, ?', options: ['47', '62', '63', '64'], answer: 2 },
+  { id: 'n11', cat: 'numbers', level: 3, text: 'What comes next? 3, 5, 9, 17, 33, ?', options: ['49', '63', '65', '66'], answer: 2 },
+  { id: 'n12', cat: 'numbers', level: 3, text: 'What comes next? 4, 9, 19, 39, 79, ?', options: ['149', '158', '159', '160'], answer: 2 },
+  { id: 'n13', cat: 'numbers', level: 3, text: 'What comes next? 8, 6, 9, 7, 10, 8, ?', options: ['9', '10', '11', '12'], answer: 2 },
+
+  // Logic
+  { id: 'l1', cat: 'logic', level: 1, text: 'All bloops are razzies. All razzies are lazzies. Are all bloops definitely lazzies?', options: ['Yes', 'No', 'Cannot tell'], answer: 0 },
+  { id: 'l2', cat: 'logic', level: 1, text: 'Tom is taller than Sam. Sam is taller than Ali. Who is the shortest?', options: ['Tom', 'Sam', 'Ali', 'Cannot tell'], answer: 2 },
+  { id: 'l3', cat: 'logic', level: 1, text: 'The day after tomorrow is Friday. What day is it today?', options: ['Tuesday', 'Wednesday', 'Thursday', 'Saturday'], answer: 1 },
+  { id: 'l4', cat: 'logic', level: 1, text: 'In a race, you overtake the person in second place. What place are you in now?', options: ['First', 'Second', 'Third', 'Last'], answer: 1 },
+  { id: 'l5', cat: 'logic', level: 1, text: 'A farmer has 17 sheep. All but 9 run away. How many are left?', options: ['8', '9', '17', '0'], answer: 1 },
+  { id: 'l6', cat: 'logic', level: 2, text: 'Some doctors are runners. All runners are early risers. Which must be true?', options: ['All doctors are early risers', 'Some doctors are early risers', 'No doctors are early risers', 'All early risers are doctors'], answer: 1 },
+  { id: 'l7', cat: 'logic', level: 2, text: 'If it rains, the match is cancelled. The match was not cancelled. What follows?', options: ['It rained', 'It did not rain', 'The match was indoors', 'Cannot tell'], answer: 1 },
+  { id: 'l8', cat: 'logic', level: 2, text: 'All roses are flowers. Some flowers fade quickly. What can you conclude?', options: ['All roses fade quickly', 'Some roses fade quickly', 'No roses fade quickly', 'You cannot tell whether any roses fade quickly'], answer: 3 },
+  { id: 'l9', cat: 'logic', level: 2, text: 'Mary has 3 brothers. Each brother has 2 sisters. How many sisters does Mary have?', options: ['0', '1', '2', '3'], answer: 1 },
+  { id: 'l10', cat: 'logic', level: 2, text: 'Yesterday was two days after Monday. What day is tomorrow?', options: ['Wednesday', 'Thursday', 'Friday', 'Saturday'], answer: 2 },
+  { id: 'l11', cat: 'logic', level: 2, text: 'If 5 machines make 5 widgets in 5 minutes, how long do 100 machines take to make 100 widgets?', options: ['1 minute', '5 minutes', '20 minutes', '100 minutes'], answer: 1 },
+  { id: 'l12', cat: 'logic', level: 3, text: 'Some A are B. No B are C. Which must be true?', options: ['No A are C', 'Some A are not C', 'All A are C', 'Some C are A'], answer: 1 },
+  { id: 'l13', cat: 'logic', level: 3, text: 'Five people sit in a row of five seats. Ben is at the left end. Ana is in the middle. Cara sits just to the right of Ana. Dev is not at either end. Where does Eli sit?', options: ['Left end', 'Second from left', 'Middle', 'Right end'], answer: 3 },
+
+  // Words
+  { id: 'w1', cat: 'words', level: 1, text: 'Hot is to cold as up is to \u2026', options: ['high', 'down', 'over', 'top'], answer: 1 },
+  { id: 'w2', cat: 'words', level: 1, text: 'Bird is to nest as bee is to \u2026', options: ['flower', 'hive', 'honey', 'wing'], answer: 1 },
+  { id: 'w3', cat: 'words', level: 1, text: 'Which is the odd one out?', options: ['Apple', 'Banana', 'Carrot', 'Cherry'], answer: 2 },
+  { id: 'w4', cat: 'words', level: 1, text: 'Doctor is to hospital as teacher is to \u2026', options: ['book', 'school', 'pupil', 'lesson'], answer: 1 },
+  { id: 'w5', cat: 'words', level: 1, text: 'Which word is the opposite of "generous"?', options: ['Kind', 'Mean', 'Wealthy', 'Open'], answer: 1 },
+  { id: 'w6', cat: 'words', level: 1, text: 'Glove is to hand as sock is to \u2026', options: ['shoe', 'leg', 'foot', 'toe'], answer: 2 },
+  { id: 'w7', cat: 'words', level: 1, text: 'Which word does not belong?', options: ['Brave', 'Bold', 'Fearless', 'Timid'], answer: 3 },
+  { id: 'w8', cat: 'words', level: 1, text: 'Pen is to writer as brush is to \u2026', options: ['painter', 'canvas', 'colour', 'artwork'], answer: 0 },
+  { id: 'w9', cat: 'words', level: 2, text: 'Which is the odd one out?', options: ['Violin', 'Cello', 'Flute', 'Harp'], answer: 2 },
+  { id: 'w10', cat: 'words', level: 2, text: 'Rearrange the letters of LISTEN to make another word:', options: ['SILENT', 'LENTIL', 'LISTER', 'STOLEN'], answer: 0 },
+  { id: 'w11', cat: 'words', level: 2, text: 'Which is the odd one out?', options: ['Square', 'Triangle', 'Circle', 'Cube'], answer: 3 },
+  { id: 'w12', cat: 'words', level: 2, text: 'Which is the odd one out?', options: ['Mercury', 'Venus', 'Moon', 'Mars'], answer: 2 },
+  { id: 'w13', cat: 'words', level: 3, text: 'What does "ephemeral" mean?', options: ['Long-lasting', 'Short-lived', 'Invisible', 'Heavenly'], answer: 1 },
+  { id: 'w14', cat: 'words', level: 3, text: 'Which word means the same as "meticulous"?', options: ['Careless', 'Quick', 'Precise', 'Loud'], answer: 2 },
+
+  // Maths reasoning
+  { id: 'm1', cat: 'maths', level: 1, text: 'What is 15% of 200?', options: ['15', '20', '30', '35'], answer: 2 },
+  { id: 'm2', cat: 'maths', level: 1, text: 'If 3 pens cost \u00A34.50, how much do 7 pens cost?', options: ['\u00A39.50', '\u00A310.00', '\u00A310.50', '\u00A311.50'], answer: 2 },
+  { id: 'm3', cat: 'maths', level: 1, text: 'How many minutes are there in 3.5 hours?', options: ['180', '200', '210', '350'], answer: 2 },
+  { id: 'm4', cat: 'maths', level: 1, text: 'Double a number and add 7 and you get 31. What is the number?', options: ['10', '12', '14', '19'], answer: 1 },
+  { id: 'm5', cat: 'maths', level: 2, text: 'A bat and a ball cost \u00A31.10 together. The bat costs \u00A31.00 more than the ball. How much is the ball?', options: ['1p', '5p', '10p', '15p'], answer: 1 },
+  { id: 'm6', cat: 'maths', level: 2, text: 'A train travels 120 miles in 2 hours. At the same speed, how far does it go in 45 minutes?', options: ['30 miles', '40 miles', '45 miles', '60 miles'], answer: 2 },
+  { id: 'm7', cat: 'maths', level: 2, text: 'What is 7 \u00D7 8 \u2212 6 \u00F7 2?', options: ['25', '31', '50', '53'], answer: 3 },
+  { id: 'm8', cat: 'maths', level: 2, text: 'A shirt costs \u00A340 after a 20% discount. What was the original price?', options: ['\u00A348', '\u00A350', '\u00A352', '\u00A360'], answer: 1 },
+  { id: 'm9', cat: 'maths', level: 2, text: 'The average of 4, 8 and x is 8. What is x?', options: ['8', '10', '12', '16'], answer: 2 },
+  { id: 'm10', cat: 'maths', level: 3, text: 'A is twice as old as B. In 5 years, A will be 1.5 times as old as B. How old is B now?', options: ['5', '10', '15', '20'], answer: 0 },
+  { id: 'm11', cat: 'maths', level: 3, text: 'What is the angle between the hands of a clock at 3:15?', options: ['0\u00B0', '7.5\u00B0', '15\u00B0', '22.5\u00B0'], answer: 1 },
+  { id: 'm12', cat: 'maths', level: 3, text: 'A rectangle is 8 cm by 5 cm. A square has the same perimeter. What is the area of the square?', options: ['36 cm\u00B2', '40 cm\u00B2', '42.25 cm\u00B2', '45 cm\u00B2'], answer: 2 },
+  { id: 'm13', cat: 'maths', level: 3, text: 'Pipe A fills a pool in 6 hours and pipe B in 3 hours. How long do they take together?', options: ['1.5 hours', '2 hours', '2.5 hours', '4.5 hours'], answer: 1 },
+];
