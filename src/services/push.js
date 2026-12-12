@@ -15,6 +15,7 @@ const expo = new Expo();
 
 // type -> which toggle on the settings screen governs it
 const PREF_FOR_TYPE = {
+  game_invite: 'gameInvites',   // chess and Brain Duel invites/results
   first_message: 'newMessages',
   circle_joined: 'circleUpdates',
   circle_complete: 'circleUpdates',
