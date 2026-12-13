@@ -2,13 +2,14 @@ const prisma = require('../db');
 const { notify } = require('../services/push');
 const { getLimits } = require('../services/plan-limits');
 const { usersWithFreeSlot } = require('../services/slot-availability');
+const P = require('../services/presence');
 
 async function messageRoutes(app) {
   app.get('/connection/:connectionId', { preHandler: [app.authenticate] }, async (request, reply) => {
     var connectionId = request.params.connectionId;
     // connection membership: this route previously returned the whole
     // conversation to anyone holding the id.
-    var conn = await prisma.connection.findUnique({ where: { id: connectionId }, select: { userAId: true, userBId: true, userAPhoto: true, userBPhoto: true } });
+    var conn = await prisma.connection.findUnique({ where: { id: connectionId }, select: { userAId: true, userBId: true, userAPhoto: true, userBPhoto: true, isActive: true } });
     if (!conn) return reply.code(404).send({ error: 'Connection not found.' });
     var isA = conn.userAId === request.user.id;
     if (!isA && conn.userBId !== request.user.id) return reply.code(403).send({ error: 'You are not part of this connection.' });
@@ -23,7 +24,10 @@ async function messageRoutes(app) {
         return Object.assign({}, m, { type: 'photo_locked', content: '' });
       });
     }
-    return { messages: msgs, revealed: revealed };
+    // Online / typing / seen (null when either person has turned it off).
+    var presence = null;
+    try { presence = await P.forConnection(conn, connectionId, request.user.id, !!(request.query && request.query.typing)); } catch (e) { presence = null; }
+    return { messages: msgs, revealed: revealed, presence: presence };
   });
   app.get('/circle/:circleId', { preHandler: [app.authenticate] }, async (request, reply) => {
     var circleId = request.params.circleId;
@@ -45,7 +49,21 @@ async function messageRoutes(app) {
         return Object.assign({}, m, { type: 'photo_locked', content: '' });
       });
     }
-    return { messages: msgs, revealed: revealed };
+    var presence = null;
+    try { presence = await P.forCircle(circleId, request.user.id, !!(request.query && request.query.typing)); } catch (e) { presence = null; }
+    return { messages: msgs, revealed: revealed, presence: presence };
+  });
+
+  // Privacy: show online status, last active, typing and read receipts (on by default).
+  app.get('/activity-setting', { preHandler: [app.authenticate] }, async (request) => {
+    var u = await prisma.user.findUnique({ where: { id: request.user.id }, select: { showActivity: true } });
+    return { show: !u || u.showActivity !== false };
+  });
+  app.post('/activity-setting', { preHandler: [app.authenticate] }, async (request) => {
+    var show = (request.body || {}).show !== false;
+    await prisma.user.update({ where: { id: request.user.id }, data: { showActivity: show } });
+    if (!show) P.clearUser(request.user.id);
+    return { show: show };
   });
   app.post('/', { preHandler: [app.authenticate] }, async (request) => {
     const { connectionId, circleId, content, type } = request.body;

@@ -7,6 +7,7 @@ const multipart = require('@fastify/multipart');
 const { Server } = require('socket.io');
 const http = require('http');
 const prisma = require('./db');
+const presence = require('./services/presence');
 
 async function start() {
   try { await prisma.$connect(); console.log('Database connected successfully'); }
@@ -33,7 +34,10 @@ async function start() {
   app.decorate('prisma', prisma);
   app.decorate('io', io);
   app.decorate('authenticate', async function (request, reply) {
-    try { await request.jwtVerify(); } catch { reply.status(401).send({ error: 'Unauthorized' }); }
+    var signedIn = false;
+    try { await request.jwtVerify(); signedIn = true; } catch { reply.status(401).send({ error: 'Unauthorized' }); }
+    // Online status: remember when each person was last active (written at most once a minute).
+    if (signedIn) { try { presence.touch(request.user && request.user.id); } catch (e) {} }
   });
 
   app.get('/', async () => ({ status: 'ok', service: 'riff-api', version: '2.0.0' }));

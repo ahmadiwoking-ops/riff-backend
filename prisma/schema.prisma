@@ -62,6 +62,7 @@ model User {
   creditBalance   Int      @default(0)  // purchased message credits - never expire
   freeChatUsed    Int      @default(0)  // lifetime count of the 50 free companion messages
   lastActiveAt    DateTime @default(now())
+  showActivity    Boolean  @default(true)  // show online, last active, typing and read receipts to others
   createdAt       DateTime @default(now())
   updatedAt       DateTime @updatedAt
   answers         QuestionAnswer[]
