@@ -640,3 +640,18 @@ model DeepGame {
   updatedAt     DateTime  @updatedAt
   @@index([connectionId, createdAt])
 }
+
+// Friend Circle games: ludo | snakes | brain | chess (knockout). Rules and progress live in state.
+model CirclePlay {
+  id        String   @id @default(cuid())
+  circleId  String
+  kind      String
+  status    String   @default("active")   // active | finished | ended | expired
+  createdBy String
+  state     Json
+  winnerId  String?
+  version   Int      @default(0)
+  createdAt DateTime @default(now())
+  updatedAt DateTime @updatedAt
+  @@index([circleId, status])
+}

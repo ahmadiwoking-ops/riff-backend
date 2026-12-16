@@ -69,6 +69,7 @@ async function start() {
   app.register(require('./routes/admin-email'), { prefix: '/api/email' });
   app.register(require('./routes/community'), { prefix: '/api/community' });
   app.register(require('./routes/deep-games'), { prefix: '/api/deep-games' });
+  app.register(require('./routes/circle-games'), { prefix: '/api/circle-games' });
   app.register(require('./routes/partners'), { prefix: '/api/partners' });
   app.register(require('./routes/admin-delete'), { prefix: '/api/admin-delete' });
 
