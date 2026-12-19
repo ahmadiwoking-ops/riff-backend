@@ -12,13 +12,16 @@ const { calculateMatchScore } = require('./questions');
 async function circleRoutes(app) {
   // Get my circles
   app.get('/', { preHandler: [app.authenticate] }, async (request) => {
-    const memberships = await prisma.circleMember.findMany({ where: { userId: request.user.id, isActive: true }, include: { circle: { include: { members: { include: { user: { select: { alias: true, trustScore: true, avatarEmoji: true, avatarColour: true, displayPhoto: true } } } } } } } });
+    const memberships = await prisma.circleMember.findMany({ where: { userId: request.user.id, isActive: true }, include: { circle: { include: { members: { where: { isActive: true }, include: { user: { select: { alias: true, trustScore: true, avatarEmoji: true, avatarColour: true, displayPhoto: true } } } } } } } });
     return { circles: memberships.map(m => m.circle) };
   });
 
   // Get circle detail
-  app.get('/:id', { preHandler: [app.authenticate] }, async (request) => {
-    return { circle: await prisma.circle.findUnique({ where: { id: request.params.id }, include: { members: { include: { user: { select: { id: true, alias: true, trustScore: true, avatarEmoji: true, avatarColour: true, displayPhoto: true, area: true, shareLocation: true } } } }, rounds: { orderBy: { roundNum: 'desc' }, take: 5, include: { answers: true } }, games: { where: { status: 'active' } } } }) };
+  app.get('/:id', { preHandler: [app.authenticate] }, async (request, reply) => {
+    // People who left (or were replaced) can no longer open the circle.
+    var mine = await prisma.circleMember.findFirst({ where: { circleId: request.params.id, userId: request.user.id }, select: { isActive: true } });
+    if (mine && !mine.isActive) return reply.code(403).send({ error: 'You are no longer in this circle.', code: 'LEFT_CIRCLE' });
+    return { circle: await prisma.circle.findUnique({ where: { id: request.params.id }, include: { members: { where: { isActive: true }, include: { user: { select: { id: true, alias: true, trustScore: true, avatarEmoji: true, avatarColour: true, displayPhoto: true, area: true, shareLocation: true } } } }, rounds: { orderBy: { roundNum: 'desc' }, take: 5, include: { answers: true } }, games: { where: { status: 'active' } } } }) };
   });
 
   // Join a circle — with plan-based limits
@@ -29,6 +32,7 @@ async function circleRoutes(app) {
 
     // Check if already a member
     var existing = await prisma.circleMember.findFirst({ where: { circleId: circleId, userId: myId } });
+    if (existing && !existing.isActive) return { error: 'You left this circle, so you can\u2019t rejoin it.', code: 'LEFT_CIRCLE' };
     if (existing) return { status: 'already_member', member: existing };
 
     // Check plan limits
@@ -95,6 +99,7 @@ async function circleRoutes(app) {
     // never became reachable.
     var total = await prisma.circleMember.count({ where: { circleId: circleId, isActive: true } });
     var advanced = false;
+    if (total >= 4) await prisma.circle.updateMany({ where: { id: circleId, status: 'awaiting_replacement' }, data: { status: 'active' } });
     if (total >= 4) {
       var cNow = await prisma.circle.findUnique({ where: { id: circleId }, select: { stage: true } });
       if (cNow && cNow.stage === 'forming') {
@@ -118,6 +123,33 @@ async function circleRoutes(app) {
     })();
 
     return { status: 'joined', member: member, members: total, complete: total >= 4, advanced: advanced };
+  });
+
+  // ═══ Leave a circle (with an optional goodbye) ═══
+  // The place is offered to someone new and the leaver can never rejoin this circle.
+  // Their messages stay; their selfie is removed; circle games drop them automatically.
+  app.post('/:id/leave', { preHandler: [app.authenticate] }, async (request, reply) => {
+    var circleId = request.params.id, me = request.user.id;
+    var member = await prisma.circleMember.findFirst({ where: { circleId: circleId, userId: me, isActive: true } });
+    if (!member) return reply.code(404).send({ error: 'You are not in this circle.' });
+    var goodbye = String((request.body || {}).goodbye || '').replace(/\s+/g, ' ').trim().slice(0, 280);
+    var circle = await prisma.circle.findUnique({ where: { id: circleId }, select: { stage: true, createdBy: true } });
+    var u = await prisma.user.findUnique({ where: { id: me }, select: { alias: true } });
+    var who = (u && u.alias) || member.alias || 'A member';
+    await prisma.circleMember.update({ where: { id: member.id }, data: { isActive: false, selfiePhoto: null } });
+    var rest = await prisma.circleMember.findMany({ where: { circleId: circleId, isActive: true }, orderBy: { joinedAt: 'asc' }, select: { userId: true } });
+    var data = {};
+    if (!rest.length) data.isActive = false;                                   // nobody left
+    else {
+      if (circle && circle.stage !== 'forming') data.status = 'awaiting_replacement';   // matching refills it
+      if (circle && circle.createdBy === me) data.createdBy = rest[0].userId;  // naming rights pass on
+    }
+    if (Object.keys(data).length) await prisma.circle.update({ where: { id: circleId }, data: data });
+    if (rest.length) {
+      await prisma.message.create({ data: { circleId: circleId, senderId: me, type: 'system', content: who + ' has left the circle.' + (goodbye ? ' Their goodbye: \u201C' + goodbye + '\u201D' : '') } });
+      notifyMany(rest.map(function (r) { return r.userId; }), 'circle_left', who + ' has left your circle', goodbye ? '\u201C' + goodbye + '\u201D' : 'We\u2019ll find someone new to take their place.', { circleId: circleId, screen: 'circle', tab: 'chat' }).catch(function () {});
+    }
+    return { status: 'left', message: 'You have left the circle.' };
   });
 
   // ═══ Circle flow status ═══
@@ -232,6 +264,8 @@ async function circleRoutes(app) {
     var targetUserId = request.body.targetUserId;
     var vote = request.body.vote;
     if (!targetUserId || !vote) return { error: 'targetUserId and vote required' };
+    var voter = await prisma.circleMember.findFirst({ where: { circleId: circleId, userId: request.user.id, isActive: true }, select: { id: true } });
+    if (!voter) return { error: 'You are not in this circle.' };
     await prisma.circleVote.upsert({
       where: { circleId_targetUserId_voterUserId: { circleId: circleId, targetUserId: targetUserId, voterUserId: request.user.id } },
       update: { vote: vote },
@@ -248,7 +282,7 @@ async function circleRoutes(app) {
         await prisma.circleMember.updateMany({ where: { circleId: circleId, userId: targetUserId }, data: { revealDecision: 'kept' } });
         return { status: 'kept', message: 'The group voted to keep the member.', keepVotes: keepVotes, replaceVotes: replaceVotes };
       } else {
-        await prisma.circleMember.updateMany({ where: { circleId: circleId, userId: targetUserId }, data: { isActive: false } });
+        await prisma.circleMember.updateMany({ where: { circleId: circleId, userId: targetUserId }, data: { isActive: false, selfiePhoto: null } });
         await prisma.circle.update({ where: { id: circleId }, data: { status: 'awaiting_replacement' } });
         return { status: 'replaced', message: 'The group voted to replace the member. Finding a new member...', keepVotes: keepVotes, replaceVotes: replaceVotes };
       }
@@ -291,9 +325,12 @@ async function circleRoutes(app) {
       select: { blockerId: true, blockedId: true },
     });
     var blockedIds = blockRows.map(function (b) { return b.blockerId === myId ? b.blockedId : b.blockerId; });
+    // Circles you were ever in (including ones you left) are never offered again.
+    var pastRows = await prisma.circleMember.findMany({ where: { userId: myId }, select: { circleId: true } });
+    var pastIds = pastRows.map(function (p) { return p.circleId; });
 
     var forming = await prisma.circle.findMany({
-      where: { stage: 'forming', isActive: true },
+      where: { isActive: true, OR: [{ stage: 'forming' }, { status: 'awaiting_replacement' }] },   // forming circles, and circles with a place to refill
       include: { members: { where: { isActive: true }, orderBy: { joinedAt: 'asc' } } },
     });
 
@@ -305,7 +342,7 @@ async function circleRoutes(app) {
 
     for (var c of forming) {
       if (c.members.length >= CIRCLE_SIZE) continue;
-      if (c.members.some(function (m) { return m.userId === myId; })) continue;
+      if (c.members.some(function (m) { return m.userId === myId; }) || pastIds.indexOf(c.id) !== -1) continue;
       if (c.members.some(function (m) { return blockedIds.indexOf(m.userId) !== -1; })) continue;
       // A Near Me circle only takes people from the county it was anchored in.
       if (c.nearMe && c.county && c.county !== me.county) continue;
@@ -335,7 +372,8 @@ async function circleRoutes(app) {
       var count = best.circle.members.length + 1;
       // Nothing else moves a circle out of 'forming' - the journey starts here.
       if (count >= CIRCLE_SIZE) {
-        await prisma.circle.update({ where: { id: best.circle.id }, data: { stage: 'chatting' } });
+        // A refilled circle keeps its stage; a new one starts chatting.
+        await prisma.circle.update({ where: { id: best.circle.id }, data: best.circle.stage === 'forming' ? { stage: 'chatting', status: 'active' } : { status: 'active' } });
       }
       return {
         status: 'joined', circleId: best.circle.id, members: count,
@@ -382,9 +420,12 @@ async function circleRoutes(app) {
       select: { blockerId: true, blockedId: true },
     });
     var blockedIds = blockRows.map(function (b) { return b.blockerId === myId ? b.blockedId : b.blockerId; });
+    // Circles you were ever in (including ones you left) are never offered again.
+    var pastRows = await prisma.circleMember.findMany({ where: { userId: myId }, select: { circleId: true } });
+    var pastIds = pastRows.map(function (p) { return p.circleId; });
 
     var forming = await prisma.circle.findMany({
-      where: { stage: 'forming', isActive: true },
+      where: { isActive: true, OR: [{ stage: 'forming' }, { status: 'awaiting_replacement' }] },   // forming circles, and circles with a place to refill
       include: { members: { where: { isActive: true }, orderBy: { joinedAt: 'asc' }, include: { user: { select: { id: true, alias: true, avatarEmoji: true, avatarColour: true, trustScore: true, matchVector: true, area: true, shareLocation: true } } } } },
     });
 
@@ -396,7 +437,7 @@ async function circleRoutes(app) {
 
     for (var c of forming) {
       if (!c.members.length || c.members.length >= CIRCLE_SIZE) continue;
-      if (c.members.some(function (m) { return m.userId === myId; })) continue;
+      if (c.members.some(function (m) { return m.userId === myId; }) || pastIds.indexOf(c.id) !== -1) continue;
       if (c.members.some(function (m) { return blockedIds.indexOf(m.userId) !== -1; })) continue;
       // A Near Me circle only takes people from the county it was anchored in.
       if (c.nearMe && c.county && c.county !== me.county) continue;
