@@ -211,6 +211,20 @@ async function load(request, reply) {
 }
 function conflict(reply, g, me) { return reply.code(409).send({ error: 'Something changed. Try again.', game: view(g, me) }); }
 
+// One line per finished game for the Past games list.
+function pastSummary(g, me) {
+  const st = g.state || {};
+  let line;
+  if (g.status === 'expired') line = 'Ended after a week without moves';
+  else if (g.status === 'ended') line = 'Ended early';
+  else if (g.kind === 'brain') {
+    const b = CG.brainBoard(st).filter(function (x) { return x.finished; });
+    line = b.length ? b.slice(0, 4).map(function (x, i) { return (i + 1) + '. ' + (x.userId === me ? 'You' : nameOf(st, x.userId)) + ' ' + x.right + '/' + x.total; }).join(' \u00B7 ') : 'Nobody finished';
+  } else if (g.winnerId) line = (g.winnerId === me ? 'You' : nameOf(st, g.winnerId)) + ' won';
+  else line = 'Finished';
+  return { id: g.id, kind: g.kind, status: g.status, finishedAt: g.updatedAt, line: line, iWon: !!g.winnerId && g.winnerId === me };
+}
+
 async function circleGameRoutes(app) {
   // The Games tab: each game's current state for this circle.
   app.get('/circle/:circleId', { preHandler: [app.authenticate] }, async (request, reply) => {
@@ -233,7 +247,10 @@ async function circleGameRoutes(app) {
       }
       games[g.kind] = { id: g.id, kind: g.kind, status: g.status, needsMe: needsMe, winnerId: g.winnerId, winnerAlias: g.winnerId ? nameOf(g.state, g.winnerId) : null, players: playerIds(g).length };
     }
-    return { games: games, memberCount: members.length, me: me };
+    // Past games, newest first, so results stay visible after a new game starts.
+    const past = await prisma.circlePlay.findMany({ where: { circleId: circleId, status: { in: ['finished', 'ended', 'expired'] } }, orderBy: { updatedAt: 'desc' }, take: 30 });
+    const history = past.map(function (g) { return pastSummary(g, me); });
+    return { games: games, memberCount: members.length, me: me, history: history };
   });
 
   // Start a game with everyone currently in the circle (or open the one already running).
