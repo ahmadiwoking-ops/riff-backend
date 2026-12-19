@@ -3,6 +3,7 @@ const { notify } = require('../services/push');
 const { getLimits } = require('../services/plan-limits');
 const { usersWithFreeSlot } = require('../services/slot-availability');
 const P = require('../services/presence');
+const { notifyNewMessage } = require('../services/message-push');
 const R = require('../services/message-extras');
 
 async function messageRoutes(app) {
@@ -134,6 +135,8 @@ async function messageRoutes(app) {
         } catch (e) { /* already logged in notify */ }
       })();
     }
+    // Notify the others (fire and forget: never slows or fails the send).
+    notifyNewMessage(message, request.user.id, { firstMessage: !!(connectionId && !circleId && priorCount === 0) });
     return { message };
   });
 

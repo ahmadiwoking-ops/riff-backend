@@ -17,6 +17,8 @@ const expo = new Expo();
 const PREF_FOR_TYPE = {
   game_invite: 'gameInvites',   // chess and Brain Duel invites/results
   first_message: 'newMessages',
+  new_message: 'newMessages',     // every Deep Connection message (throttled)
+  circle_message: 'newMessages',  // Friend Circle chat messages (throttled)
   circle_joined: 'circleUpdates',
   circle_complete: 'circleUpdates',
   circle_reveal: 'circleUpdates',

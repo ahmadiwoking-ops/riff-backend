@@ -44,7 +44,7 @@ async function card(circleId, senderId, text) {
   try { await prisma.message.create({ data: { circleId: circleId, senderId: senderId, type: 'game', content: text } }); } catch (e) { /* never break a game */ }
 }
 function push(to, title, body, circleId) {
-  notify(to, 'game_started', title, body, { circleId: circleId, screen: 'circle' }).catch(function () {});
+  notify(to, 'game_started', title, body, { circleId: circleId, screen: 'circle', tab: 'games' }).catch(function () {});
 }
 function nameOf(st, id) { return (st.names && st.names[id]) || 'Someone'; }
 function addLog(st, lines) { st.log = (st.log || []).concat(lines).slice(-8); }
