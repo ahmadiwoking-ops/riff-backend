@@ -16,6 +16,11 @@ async function messageRoutes(app) {
     var isA = conn.userAId === request.user.id;
     if (!isA && conn.userBId !== request.user.id) return reply.code(403).send({ error: 'You are not part of this connection.' });
 
+    // Seen times: the first time the other person loads a message, record when (unless they hide their status).
+    try {
+      var reader = await prisma.user.findUnique({ where: { id: request.user.id }, select: { showActivity: true } });
+      if (!reader || reader.showActivity !== false) await prisma.message.updateMany({ where: { connectionId: connectionId, senderId: { not: request.user.id }, readAt: null }, data: { readAt: new Date(), isRead: true } });
+    } catch (e) { /* never block loading the chat */ }
     var msgs = await prisma.message.findMany({ where: { connectionId: connectionId }, include: { sender: { select: { alias: true } } }, orderBy: { createdAt: 'desc' }, take: 100 });
     msgs.reverse();
 
@@ -30,6 +35,7 @@ async function messageRoutes(app) {
     // Online / typing / seen (null when either person has turned it off).
     var presence = null;
     try { presence = await P.forConnection(conn, connectionId, request.user.id, !!(request.query && request.query.typing)); } catch (e) { presence = null; }
+    if (!presence) msgs = msgs.map(function (m) { return Object.assign({}, m, { readAt: null }); });
     msgs = await R.decorate(msgs, request.user.id);
     return { messages: msgs, revealed: revealed, presence: presence };
   });
