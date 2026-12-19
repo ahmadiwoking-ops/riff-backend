@@ -28,7 +28,8 @@ async function start() {
     throw new Error('JWT_SECRET is not set, or is shorter than 32 characters.');
   }
   await app.register(jwt, { secret: process.env.JWT_SECRET, sign: { expiresIn: '7d' } });
-  await app.register(rateLimit, { max: 100, timeWindow: '1 minute' });
+  // Per internet address. 600 a minute: phones on the same Wi-Fi share it, and live chess polls every second.
+  await app.register(rateLimit, { max: 600, timeWindow: '1 minute' });
   await app.register(multipart, { limits: { fileSize: 10 * 1024 * 1024 } });
 
   app.decorate('prisma', prisma);

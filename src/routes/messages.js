@@ -3,6 +3,7 @@ const { notify } = require('../services/push');
 const { getLimits } = require('../services/plan-limits');
 const { usersWithFreeSlot } = require('../services/slot-availability');
 const P = require('../services/presence');
+const R = require('../services/message-extras');
 
 async function messageRoutes(app) {
   app.get('/connection/:connectionId', { preHandler: [app.authenticate] }, async (request, reply) => {
@@ -14,7 +15,8 @@ async function messageRoutes(app) {
     var isA = conn.userAId === request.user.id;
     if (!isA && conn.userBId !== request.user.id) return reply.code(403).send({ error: 'You are not part of this connection.' });
 
-    var msgs = await prisma.message.findMany({ where: { connectionId: connectionId }, include: { sender: { select: { alias: true } } }, orderBy: { createdAt: 'asc' }, take: 100 });
+    var msgs = await prisma.message.findMany({ where: { connectionId: connectionId }, include: { sender: { select: { alias: true } } }, orderBy: { createdAt: 'desc' }, take: 100 });
+    msgs.reverse();
 
     // Photos are earned like faces: you see them once you have revealed.
     var revealed = isA ? !!conn.userAPhoto : !!conn.userBPhoto;
@@ -27,17 +29,19 @@ async function messageRoutes(app) {
     // Online / typing / seen (null when either person has turned it off).
     var presence = null;
     try { presence = await P.forConnection(conn, connectionId, request.user.id, !!(request.query && request.query.typing)); } catch (e) { presence = null; }
+    msgs = await R.decorate(msgs, request.user.id);
     return { messages: msgs, revealed: revealed, presence: presence };
   });
   app.get('/circle/:circleId', { preHandler: [app.authenticate] }, async (request, reply) => {
     var circleId = request.params.circleId;
     // This route previously returned every message to anyone holding the id.
-    var me = await prisma.circleMember.findFirst({ where: { circleId: circleId, userId: request.user.id } });
+    var me = await prisma.circleMember.findFirst({ where: { circleId: circleId, userId: request.user.id, isActive: true } });
     if (!me) return reply.code(403).send({ error: 'You are not a member of this circle.' });
 
     // Opening the circle chat marks it read for this member (home screen unread counts).
     if (me) prisma.circleMember.update({ where: { id: me.id }, data: { lastReadAt: new Date() } }).catch(function () {});
-    var msgs = await prisma.message.findMany({ where: { circleId: circleId }, include: { sender: { select: { alias: true } } }, orderBy: { createdAt: 'asc' }, take: 100 });
+    var msgs = await prisma.message.findMany({ where: { circleId: circleId }, include: { sender: { select: { alias: true } } }, orderBy: { createdAt: 'desc' }, take: 100 });
+    msgs.reverse();
 
     // Photos are earned like faces: you see them once you have revealed. The
     // redaction has to happen here - hiding them client-side would still send
@@ -51,6 +55,7 @@ async function messageRoutes(app) {
     }
     var presence = null;
     try { presence = await P.forCircle(circleId, request.user.id, !!(request.query && request.query.typing)); } catch (e) { presence = null; }
+    msgs = await R.decorate(msgs, request.user.id);
     return { messages: msgs, revealed: revealed, presence: presence };
   });
 
@@ -65,8 +70,22 @@ async function messageRoutes(app) {
     if (!show) P.clearUser(request.user.id);
     return { show: show };
   });
+  // Emoji reaction: { emoji }. Same emoji again removes it; another one replaces it.
+  app.post('/:id/react', { preHandler: [app.authenticate] }, async (request, reply) => {
+    const r = await R.react(request.params.id, request.user.id, (request.body || {}).emoji);
+    if (r.error) return reply.code(r.status || 400).send({ error: r.error });
+    return r;
+  });
   app.post('/', { preHandler: [app.authenticate] }, async (request) => {
     const { connectionId, circleId, content, type } = request.body;
+    // Only people in the chat can post to it (any signed-in user with the id could before).
+    if (circleId) {
+      const member = await prisma.circleMember.findFirst({ where: { circleId: circleId, userId: request.user.id, isActive: true }, select: { id: true } });
+      if (!member) return { error: 'You are not a member of this circle.' };
+    } else if (connectionId) {
+      const own = await prisma.connection.findUnique({ where: { id: connectionId }, select: { userAId: true, userBId: true } });
+      if (!own || (own.userAId !== request.user.id && own.userBId !== request.user.id)) return { error: 'You are not part of this connection.' };
+    } else return { error: 'connectionId or circleId is required.' };
     // ── Free-tier Deep Connection trial: free for 1 week from registration, then read-only ──
     if (connectionId && !circleId) {
       const sender = await prisma.user.findUnique({ where: { id: request.user.id }, select: { plan: true, planExpiresAt: true, createdAt: true } });
@@ -99,7 +118,8 @@ async function messageRoutes(app) {
       priorCount = await prisma.message.count({ where: { connectionId: connectionId } });
     }
 
-    const message = await prisma.message.create({ data: { connectionId, circleId, senderId: request.user.id, content, type: type || 'text' }, include: { sender: { select: { alias: true } } } });
+    const replyToId = await R.validReply((request.body || {}).replyToId, connectionId, circleId);
+    const message = await prisma.message.create({ data: { connectionId, circleId, senderId: request.user.id, content, type: type || 'text', replyToId: replyToId }, include: { sender: { select: { alias: true } } } });
 
     if (connectionId && !circleId && priorCount === 0) {
       // Fire and forget: a failed push must never fail the message send.

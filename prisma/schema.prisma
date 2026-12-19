@@ -258,6 +258,7 @@ model Message {
   receiverId   String?
   type         String   @default("text")
   content      String
+  replyToId    String?  // the message this one replies to (same chat)
   isRead       Boolean  @default(false)
   readAt       DateTime?
   createdAt    DateTime @default(now())
@@ -654,4 +655,15 @@ model CirclePlay {
   createdAt DateTime @default(now())
   updatedAt DateTime @updatedAt
   @@index([circleId, status])
+}
+
+// Emoji reactions on chat messages: one per person per message.
+model MessageReaction {
+  id        String   @id @default(cuid())
+  messageId String
+  userId    String
+  emoji     String
+  createdAt DateTime @default(now())
+  @@unique([messageId, userId])
+  @@index([messageId])
 }
