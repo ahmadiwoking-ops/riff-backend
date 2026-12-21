@@ -25,3 +25,4 @@ seed-*.js
 test-*.js
 patch-*.js
 pl-test.js
+grant-plan.js
