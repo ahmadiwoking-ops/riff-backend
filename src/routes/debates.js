@@ -164,7 +164,9 @@ async function debateRoutes(app) {
       orderBy: { createdAt: 'asc' },
     });
 
-    const res = await debateSvc.debateReply(debate, all);
+    // Short answers: chosen in the app, can change from one turn to the next.
+    const wantShort = body.short === true || body.short === 'true';
+    const res = await debateSvc.debateReply(debate, all, false, { short: wantShort });
     if (!res.ok) {
       // Their message is kept - only the reply failed, and they can retry.
       return reply.code(503).send({ error: res.reason });

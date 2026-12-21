@@ -325,8 +325,20 @@ function listDebaters() {
   });
 }
 
+// Chosen by the user, per turn. Placed at the very end of the prompt so it
+// overrides the "Medium length" rule in DEBATE_CORE.
+const SHORT_ANSWERS = `SHORT ANSWERS ARE ON
+The person has asked for short, to-the-point replies. This overrides the
+length rule above.
+- Two or three sentences. Under 60 words. One paragraph only.
+- Make your single strongest point against what they just said. Leave the
+  rest for later turns.
+- Plain, everyday words. No lists, no headings, no long examples.
+- Everything else still applies: stay in character, answer their actual
+  argument, concede when you should, reply in their language.`;
+
 /** Full system prompt for a debate turn. */
-function buildDebatePrompt(debater, topic, userPosition, aiPosition, summary, language) {
+function buildDebatePrompt(debater, topic, userPosition, aiPosition, summary, language, short) {
   const parts = [
     debater.prompt,
     '',
@@ -345,6 +357,9 @@ function buildDebatePrompt(debater, topic, userPosition, aiPosition, summary, la
   if (summary) {
     parts.push('', 'EARLIER IN THIS DEBATE (summarised):', summary);
   }
+  if (short) {
+    parts.push('', SHORT_ANSWERS);
+  }
   return parts.filter(Boolean).join('\n');
 }
 
@@ -352,6 +367,7 @@ module.exports = {
   DEBATERS,
   ARBITER_PROMPT,
   DEBATE_CORE,
+  SHORT_ANSWERS,
   getDebater,
   listDebaters,
   buildDebatePrompt,

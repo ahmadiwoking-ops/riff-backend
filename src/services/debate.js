@@ -225,7 +225,8 @@ async function updateSummary(debate, allMessages) {
 }
 
 /** One debate turn. Returns the AI's reply. */
-async function debateReply(debate, allMessages, _retry) {
+async function debateReply(debate, allMessages, _retry, opts) {
+  opts = opts || {};
   const c = client();
   if (!c) return { ok: false, reason: 'AI is not configured.' };
 
@@ -234,7 +235,7 @@ async function debateReply(debate, allMessages, _retry) {
 
   const system = buildDebatePrompt(
     debater, debate.topic, debate.userPosition, debate.aiPosition, debate.summary,
-    debate.language
+    debate.language, !!opts.short
   );
 
   // Only the recent window goes verbatim; the rest lives in the summary.
@@ -255,7 +256,7 @@ async function debateReply(debate, allMessages, _retry) {
     });
     var fin = res.choices[0].finish_reason;
     var thought = !!(res.choices[0].message && res.choices[0].message.reasoning_content);
-    console.log('[debate] finish=' + fin + ' reasoning=' + (thought ? 'yes' : 'no') + ' contentLen=' + ((res.choices[0].message.content || '').length));
+    console.log('[debate] short=' + (opts.short ? 'yes' : 'no') + ' finish=' + fin + ' reasoning=' + (thought ? 'yes' : 'no') + ' contentLen=' + ((res.choices[0].message.content || '').length));
     if (fin === 'length') {
       console.warn('[debate] hit the token ceiling before finishing');
     }
@@ -263,7 +264,7 @@ async function debateReply(debate, allMessages, _retry) {
     if (!text) return { ok: false, reason: 'No reply came back.' };
     if (looksLikeDeliberation(text) && !_retry) {
       console.warn('[debate] deliberation returned, retrying once');
-      return debateReply(debate, allMessages, true);
+      return debateReply(debate, allMessages, true, opts);
     }
     if (looksLikeDeliberation(text)) {
       console.error('[debate] got deliberation instead of a reply:', text.slice(0, 160));
